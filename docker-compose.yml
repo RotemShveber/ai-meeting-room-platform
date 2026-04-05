@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: siemens-api
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./mcp_server:/app/mcp_server
+      - ./rag_pipeline:/app/rag_pipeline
+      - ./api:/app/api
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - DATABASE_PATH=/app/data/meeting_rooms.db
+      - CHROMA_DB_PATH=/app/data/chroma_db
+    env_file:
+      - .env
+    networks:
+      - siemens-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # React Frontend
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: siemens-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - siemens-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # MCP Server (standalone, optional)
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    container_name: siemens-mcp
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./mcp_server:/app/mcp_server
+    environment:
+      - PYTHONUNBUFFERED=1
+      - DATABASE_PATH=/app/data/meeting_rooms.db
+    command: python mcp_server/server.py
+    networks:
+      - siemens-network
+
+networks:
+  siemens-network:
+    driver: bridge
